@@ -7,7 +7,7 @@ paths:
   - "tsdown.config.ts"
   - "build-client.mjs"
   - "README.md"
-  - "README.zh.md"
+  - "README.en.md"
   - "LICENSE"
   - "NOTICE"
   - ".gitignore"

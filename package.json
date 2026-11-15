@@ -1,7 +1,7 @@
 {
   "name": "@guowenzhang/dsh-mcp-manager",
   "description": "MCP server management for DeepSeek Harness: author composition rows, choose when an allowed server loads, and filter which of its tools a session may call",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "packageManager": "pnpm@11.28.9",
   "type": "module",
   "license": "Apache-2.0",
@@ -36,7 +36,7 @@
     "./locale/*": "./locale/*"
   },
   "engines": {
-    "dsh": ">=0.1.7-0"
+    "dsh": ">=0.1.7-alpha.1 <0.3.0-0"
   },
   "dsh": {
     "client": {
@@ -61,7 +61,7 @@
     "lib/client.js",
     "cordis.patch.yml",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
     "docs/images",
     "docs/design-decisions.md",
     "LICENSE",

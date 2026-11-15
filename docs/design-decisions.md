@@ -6,7 +6,7 @@ kind: "package-reference"
 # 设计决策参考 —— MCP 加载
 
 本页是「为什么」的唯一归属：加载相关的每条决策记结论、理由、被否决的替代方案与已知代价。
-用户可见行为在 [README.zh.md](../README.zh.md)，实现契约与踩坑在 [AGENTS.md](../AGENTS.md)。
+用户可见行为在 [README.md](../README.md)，实现契约与踩坑在 [AGENTS.md](../AGENTS.md)。
 末节是外部先例（Claude Code 与 Anthropic Messages API 的 tool search），作为后续决策的对照基线。
 外部资料查阅日期：2026-09-20，来源见文末。
 
