@@ -16,8 +16,8 @@
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { dump, load } from 'js-yaml'
-import { entryListSchema, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { entryListYaml } from './entry-list-yaml.ts'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 
@@ -68,7 +68,7 @@ export interface GlobalIncludeResult {
  * @throws when the file holds anything other than a YAML sequence.
  */
 function parsePatchText(text: string): PatchOptions[] {
-  const parsed: unknown = load(text, { schema: entryListSchema })
+  const parsed: unknown = entryListYaml.parse(text)
   if (parsed === undefined || parsed === null) return []
   if (!Array.isArray(parsed)) throw new Error('the profile patch layer must hold a top-level YAML sequence')
   return parsed as PatchOptions[]
@@ -105,7 +105,7 @@ function renderIncludeBlock(): string {
     name: INCLUDE_MODULE,
     config: { path: `./${GLOBAL_INCLUDE_FILE}`, initial: [] },
   }]
-  return dump([{ insert: rows }] as PatchOptions[], { schema: entryListSchema, lineWidth: -1, noRefs: true })
+  return entryListYaml.stringify([{ insert: rows }] as PatchOptions[], { lineWidth: -1 })
 }
 
 /**

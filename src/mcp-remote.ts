@@ -1,7 +1,8 @@
 /** Typert Remote owner for global and agent-preset MCP row authoring. */
 
 import { access, constants } from 'node:fs/promises'
-import { Context } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
+import { rootOf } from './root-context.ts'
 import type { Entry, EntryOptions, EntryTree } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -722,7 +723,7 @@ export class McpManager extends TypertRemoteService {
       throw new Error('the Harness boot package does not expose profile reconciliation')
     }
     const patches = appBoot.readProfilePatches('dsh', profile)
-    await appBoot.reconcileProfilePatches(this.ctx.root, patches, 'dsh')
+    await appBoot.reconcileProfilePatches(rootOf(this.ctx), patches, 'dsh')
   }
 
   private async globalInclude(target: Extract<McpTarget, { scope: 'global' }>): Promise<{ entry: Entry; tree: WritableIncludeTree }> {

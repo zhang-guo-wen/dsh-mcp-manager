@@ -21,6 +21,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { rootOf } from './root-context.ts'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { MCP_CLIENT_MODULE, findEntryRows, presetLeafId, readEntryListRowsSync, writableGlobalIncludes } from './mcp-authoring.ts'
 import type { GateMount, McpGlobalRow } from './mcp-gate.ts'
@@ -197,7 +198,7 @@ export function readMcpRoster(
     }
   }
 
-  const mounts = mountReader(ctx.root.fiber)
+  const mounts = mountReader(rootOf(ctx).fiber)
   // The profile editor owns the declared child rows, so it is the primary
   // source. A composition that mounts preset trees without one — a test
   // harness, or a host that reads but never edits — still has live mounts, and

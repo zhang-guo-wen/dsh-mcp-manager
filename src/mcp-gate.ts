@@ -34,6 +34,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { rootOf } from './root-context.ts'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { MCP_CLIENT_MODULE, presetLeafId } from './mcp-authoring.ts'
@@ -654,7 +655,7 @@ export function createMcpPreloadGate(
   const run = async (): Promise<void> => {
     if (disposed) return
     const mode = readMode()
-    const mounts = mountReader(ctx.root.fiber)
+    const mounts = mountReader(rootOf(ctx).fiber)
     const seen = new Set<string>()
     const published = new Set<string>()
     const globals = new Set<string>()

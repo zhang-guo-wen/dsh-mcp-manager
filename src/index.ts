@@ -11,7 +11,9 @@
  * @module @guowenzhang/dsh-mcp-manager
  */
 
+
 import type { Context } from '@deepseek-ai/cordis'
+import { TYPERT_HOST_CONTRIBUTION, type HostTypertContribution } from './typert-host.ts'
 import { McpManager } from './mcp-remote.ts'
 import { parseMcpLoadingMode, registerMcpTools, resolveMcpClient, connectLazy, listAllTools } from './lazy-mcp.ts'
 import type { LazyTool } from './mcp-carrier.ts'
@@ -91,7 +93,7 @@ export type { McpEntryConfig, McpTransportConfig } from './mcp-config.ts'
 export const name = 'mcp-manager'
 
 /** Services required by this plugin. Every other service is probed lazily. */
-export const inject = ['loader']
+export const inject = ['loader', 'typert']
 
 /**
  * Register the on-demand MCP tools, the preload gate that follows the loading
@@ -293,6 +295,23 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // Register the Remote service before any inventory refresh. Preset rows may
   // depend on it, and activation-sensitive registry diagnostics are never read.
   new McpManager(ctx, gate, mountReader, external, () => mcpLoading, () => readers.optimize(), catalog)
+  // The Gateway answers `/api/<namespace>/<method>` only for endpoints it can
+  // name. Declaring the descriptor set here is what makes the MCP settings panel
+  // read state instead of failing every call with `HTTP 404`; a rejected
+  // contribution is logged rather than thrown so the row keeps loading.
+  {
+    // The Host registry's own type face is not published with `register()` in the
+    // protocol release this package builds against, so the call site narrows it.
+    const registry = (ctx as unknown as { typert: { register(contribution: HostTypertContribution): () => void } }).typert
+    try {
+      ctx.effect(
+        () => registry.register(TYPERT_HOST_CONTRIBUTION),
+        'mcp-manager: mcpUiManager Remote endpoints',
+      )
+    } catch (error) {
+      ctx.logger.warn(`mcp-manager: mcpUiManager Remote endpoints are unavailable: ${String(error)}`)
+    }
+  }
   activate(mcpLoading)
   /**
    * The registered tool set's identity: what a re-registration is keyed on.

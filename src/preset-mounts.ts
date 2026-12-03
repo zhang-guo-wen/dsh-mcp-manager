@@ -1,5 +1,6 @@
 /** Live preset trees without depending on a removed registry root export. */
 import type { Context } from '@deepseek-ai/cordis'
+import { rootOf } from './root-context.ts'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import type { GateEntry, GateMount, GateTree } from './mcp-gate.ts'
 import { AGENT_PRESET_MODULE } from './mcp-modules.ts'
@@ -41,7 +42,7 @@ interface PresetState {
 }
 
 function presetState(ctx: Context): PresetState {
-  const root = ctx.root as Context & { [PRESET_STATE]?: PresetState }
+  const root = rootOf(ctx) as Context & { [PRESET_STATE]?: PresetState }
   if (root[PRESET_STATE] === undefined) Object.defineProperty(root, PRESET_STATE, { value: {
     trees: new Set<WeakRef<RuntimeTree>>(), observed: new WeakSet<RuntimeTree>(), mounts: new WeakMap<RuntimeTree, GateMount>(),
   } })
@@ -157,7 +158,7 @@ export function createPresetMountReader(
       state.trees.add(new WeakRef(tree))
     }
   }
-  const read = (within: unknown = ctx.root.fiber): readonly GateMount[] => {
+  const read = (within: unknown = rootOf(ctx).fiber): readonly GateMount[] => {
     if (disposed) return []
     const registry = ctx.get('agentPresets') as { composedPreset?(context: Context): string | undefined } | undefined
     if (registry === undefined) return []

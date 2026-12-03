@@ -3,11 +3,11 @@
 import { readFileSync } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import { dirname, extname, resolve } from 'node:path'
-import { dump, load } from 'js-yaml'
-import { applyEntryPatches, entryListSchema, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { applyEntryPatches, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { entryListYaml } from './entry-list-yaml.ts'
 import type { McpTarget } from './types.ts'
 
 export { MCP_CLIENT_MODULE } from './mcp-modules.ts'
@@ -93,7 +93,7 @@ export function writableGlobalIncludes<T extends ComposedIncludeRow>(entries: It
 export function readEntryListRowsSync(filename: string): EntryOptions[] | undefined {
   let parsed: unknown
   try {
-    parsed = load(readFileSync(filename, 'utf8'), { schema: entryListSchema })
+    parsed = entryListYaml.parse(readFileSync(filename, 'utf8'))
   } catch {
     // A missing or unreadable file declares no rows; the caller reports that
     // absence as "not writable from here" rather than throwing out of a read.
@@ -205,7 +205,7 @@ export async function writeEntryListFile(
     await assertNoSymlink(filename)
     let parsed: unknown
     try {
-      parsed = load(await readFile(filename, 'utf8'), { schema: entryListSchema })
+      parsed = entryListYaml.parse(await readFile(filename, 'utf8'))
     } catch (cause) {
       const reason = String(cause)
       throw new RemoteError('mcp/invalid', 'MCP entry-list file could not be read', { target, reason }, { cause })
@@ -219,7 +219,7 @@ export async function writeEntryListFile(
     const next = applyEntryPatches(rows, [patch], warn)
     const content = extname(filename).toLowerCase() === '.json'
       ? JSON.stringify(next, null, 2) + '\n'
-      : dump(next, { schema: entryListSchema })
+      : entryListYaml.stringify(next)
     await writeFileAtomic(filename, content, { mode: 0o600, dirMode: 0o700 })
   })
 }
