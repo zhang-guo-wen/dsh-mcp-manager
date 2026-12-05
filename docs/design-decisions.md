@@ -551,6 +551,24 @@ kind: "package-reference"
 - **实现**：[`src/client/McpSection.tsx`](../src/client/McpSection.tsx) 的 `emptyList`、`locales.ts`（删三个键）。
 - **测试**：`npm test` **24 文件 / 268 项**、`npm run test:harness` **7 文件 / 27 项**全绿；隔离实例真实点击读数见 [testing.md](testing.md) 第十九节。
 
+### D35 全局平面不再靠 `EntryTree.write()` 认领（2026-12-05）
+
+- **背景**（用户原话：「mcp管理插件，在系统提示词是有注入有哪些mcp，现在好像没有了呢」）：桌面宿主当天升到 `0.2.3-alpha.3` 后，新会话的系统提示里没有按需清单，`mcp_load` 对全部全局服务器报 `unknown or disabled MCP server`；过一段时间清单又以系统更新消息的形式补发进来，那时才加载得动。
+- **根因**：Loader 1.0.0-rc.8 / Include 1.2 删除了 `EntryTree.write()`，改为 `commit(change)` + `flush()`（见该版本升级指南）。插件用 `filename: string && typeof write === 'function'` 认「文件支撑的 Include」（`isGlobalPlaneTree`），这个判据在新宿主上恒为 false：
+  1. `gate.globalRows()` 返回空 → 全局平面从名册与按需清单里整体消失；
+  2. 闸门对全局行只能走「先影藏 `disabled` 再 dispose」的晚接管分支，该分支同样用 `write` 判据，于是拿不到影藏 → 行要么被写回声明，要么被当成用户禁用；
+  3. `listMcpRows` 的 Loader 兜底分支读的是**实例 getter** `entry.disabled`，而闸门用它自己的影藏表达「我按住了这一行」——被按住的行因此报 `enabled: false`，`renderMcpInventory` 渲染出空段（空段不贡献 section），`allowedRows` 也把它们滤掉。
+- **结论**：
+  1. **持久化判据跨两代**：`filename` 是真正的判别项（内存组合树没有它），持久化方法接受 `write` / `commit` / `flush` 任一。收敛成一个 `persistsToFile()`，`isGlobalPlaneTree()` 与晚接管分支共用，不再各写一份。
+  2. **全局行的 `enabled` 读声明**：Loader 兜底分支改读 `entry.options.disabled`，并把闸门 `suppressedEntryIds()` 里的行当作「用户仍允许」（这正是 D17 的规则，此前只在大 walk 分支实现，兜底分支漏了）。
+  3. **不动旧宿主**：`write` 仍在判据里，0.2.2 及更早的宿主行为不变。
+- **被否决**：
+  1. **只改 `isGlobalPlaneTree`**：修好大 walk 后兜底分支仍会把被按住的行报成禁用，切回 `eager`/重建声明期间名册会闪一下错状态。
+  2. **用 `commit` 当唯一判据**：`EntryTree` 基类的每个子树都实现 `commit`（内存树是空操作），单看它会把预设树也认成全局平面。
+  3. **改用 `instanceof Include`**：要把 `@deepseek-ai/cordis-plugin-include` 变成硬依赖，而插件对所有宿主服务都是探测式读取。
+- **实现**：[`src/mcp-gate.ts`](../src/mcp-gate.ts)（`persistsToFile` / `isGlobalPlaneTree` / `holdAtPublication`）、[`src/lazy-mcp.ts`](../src/lazy-mcp.ts)（`listMcpRows` 的兜底分支）；回归用例 [`tests/mcp-rows.spec.ts`](../tests/mcp-rows.spec.ts)、[`tests/mcp-gate.spec.ts`](../tests/mcp-gate.spec.ts)（fixture 改为 Include 1.2 形状，保留 legacy `write` 形状）。
+- **测试**：`pnpm run typecheck` 通过；`pnpm test` **32 文件 / 337 项**全绿（新增 `mcp-rows.spec.ts` 4 项）。隔离实例复跑见 [testing.md](testing.md)。
+
 ## 先例：Claude 的 MCP 延迟加载
 
 ### 现状（Claude Code，2026-09-20 的文档口径）

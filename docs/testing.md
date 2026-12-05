@@ -1673,3 +1673,46 @@ JSON 旁边，鼠标失焦时才显示。取舍见 [design-decisions.md](design-
 - 未覆盖：真实 `npx -y` 冷启动耗时、GUI 里由模型决定的调用路径、`tools/list_changed` 跨会话重同步、活动实例内运行中切换加载模式、活动实例里的 `lazy` 池复用、`mcp_search` 工具本身、预设平面新增/删除行与导入的浏览器实测、编辑弹窗逐行保存状态、设置写队列单测、用户 Include 的注释保留。
 
 ---
+
+## 2026-12-05 全局平面在 Include 1.2 上消失的修复
+
+### 环境与产物绑定
+
+| 项 | 值 |
+|---|---|
+| 日期 | 2026-12-05T10:18:00+08:00 |
+| 插件 | @guowenzhang/dsh-mcp-manager@1.7.4（HEAD 992aaee 之上） |
+| 宿主（问题现场） | 桌面发行版内置 @deepseek-ai/dsh@0.2.3-alpha.3（`ArcuchiHarness/resources/app.asar`，2026-12-05T09:25 升级） |
+| 宿主（本仓 harness 车道） | 源码 checkout `C:\02-codespace\deepseek-harness`（0.2.3-alpha.3），`DSH_HARNESS_ROOT` 指向它 |
+| Node | v24.12.0 |
+| lib/index.mjs | `0d7c084f810713be8445581841e9298057c8e9aae3258d19d45b520a4af3116b`（234682 字节） |
+| lib/client.js | `fc7b9ff65b7245957650700f81e00c81d8e1f694e85c20570417b9f10973177c`（202019 字节） |
+
+### 现场读数（用户桌面实例，只读观察）
+
+- 新会话（宿主升级后）的系统提示里**没有** MCP 按需清单；`mcp_load(server)` 对每个全局行都返回 `unknown or disabled MCP server "…" — load one of the MCP servers listed in your system prompt`。
+- 同一会话稍后收到一条系统更新，内容正是 6 台全局服务器的清单；此后 `mcp_load` 对同一批服务器成功（playwright-mcp 24 个工具、cua-driver 59 个工具）。
+- 说明闸门把行「按住」时用实例 getter 表达了禁用，而清单读的就是这个 getter：先空、后（接管被释放后）恢复。
+
+### 根因（源码证据）
+
+- `@deepseek-ai/cordis-plugin-loader` 1.0.0-rc.8 / `@deepseek-ai/cordis-plugin-include` 1.2：`EntryTree` 已无 `write()`，改为 `commit(change)` + `flush()`（升级指南 v0.2.2-alpha.2 `cordis-loader-entry-trees`）。
+- 插件 `isGlobalPlaneTree()` 要求 `filename` + `write()` → 对新宿主恒为 false → `gate.globalRows()` 空、晚接管判据失效。
+- `listMcpRows()` 的 Loader 兜底分支读实例 getter `entry.disabled`（被闸门影藏） → 被按住的行报 `enabled: false` → 清单渲染为空段。
+
+### 车道结果
+
+| 车道 | 状态 | 读数 |
+|---|---|---|
+| typecheck | passed | `tsc --noEmit`，退出码 0 |
+| build | passed | tsdown + build-client，产物 SHA 见上表 |
+| unit | passed | `pnpm test`：**32 文件 / 337 项通过**（新增 `tests/mcp-rows.spec.ts` 4 项；`tests/mcp-gate.spec.ts` 的 include fixture 改为 Include 1.2 形状） |
+| harness | **blocked（spec 与 0.2.3 漂移）** | 26/27 失败，失败点全在 spec 自己调的 `ctx.get('agentPresets').mount` / `compositionInventory`（`agentPresets` 上已无 `mount`，`ctx.get('agentPresets')` 为 undefined），以及 `ctx.get('mcpUiManager')` 尚未注册；不是本次改动引入，也不是本插件在真实宿主的失败（桌面实例功能可用）。未修 spec 前这一车道不能作为回归证据 |
+| 隔离实例 | **未跑** | 需要 `npx @deepseek-ai/dsh@0.2.3-alpha.3` + 独立 `DSH_HOME` 与端口；本轮未启动，不宣称已通过 |
+
+### 本节未覆盖
+
+- 未在隔离实例上复跑「系统提示首轮就带清单」，只做了单元级（`listMcpRows` / `isGlobalPlaneTree` / 闸门影藏）验证。
+- harness 车道的 7 个 spec 需按 0.2.3 的 agent-preset-registry / typert 契约重写后才可信。
+- 桌面实例的修复效果需要安装新产物并重启宿主后才能看到，本轮未改动用户实例。
+

@@ -233,8 +233,19 @@ export function listMcpRows(ctx: Context, gate: McpPreloadGate, external?: Exter
     })
   }
   const loader = ctx.get('loader') as
-    | { entries(): Iterable<{ id: string; disabled?: boolean; options: { name?: string; group?: boolean } }> }
+    | {
+      entries(): Iterable<{
+        id: string
+        disabled?: boolean
+        options: { name?: string; group?: boolean; disabled?: boolean }
+      }>
+    }
     | undefined
+  // The gate shadows the instance getter on the global rows it holds, so
+  // `entry.disabled` answers with the gate's own hold instead of the user's
+  // declaration (D17). Read the declaration, and accept a row this gate is
+  // holding — a held row is one the user still allows.
+  const held = new Set(gate.suppressedEntryIds?.() ?? [])
   for (const entry of loader?.entries() ?? []) {
     if (entry.options.group === true || entry.options.name !== MCP_CLIENT_MODULE) continue
     const serverName = leafId(entry.id)
@@ -247,7 +258,7 @@ export function listMcpRows(ctx: Context, gate: McpPreloadGate, external?: Exter
       serverName,
       key: mcpRowKey({ scope: 'global' }, serverName),
       scopeLabel: 'global',
-      enabled: entry.disabled !== true,
+      enabled: entry.options.disabled !== true || held.has(serverName),
     })
   }
   const revisions = gate.presetRows?.() ?? []

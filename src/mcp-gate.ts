@@ -242,19 +242,37 @@ interface IncludeEntry extends GateEntry {
 }
 
 /**
- * Whether a Loader tree is the file-backed include that owns the global plane.
+ * Whether a Loader tree persists to a composition file.
  *
  * The composition file is what separates the planes: an in-memory composed
  * preset tree has no `filename`, while the include names the file it persists
- * to and writes back to. `ctx` cannot be the marker — `EntryTree` declares one
- * on every tree, the include's included.
+ * to. `ctx` cannot be the marker — `EntryTree` declares one on every tree, the
+ * include's included.
+ *
+ * The persisting method is not a stable marker: Loader 1.0.0-rc.8 / Include
+ * 1.2 replaced `EntryTree.write()` with `commit(change)` plus `flush()`, so a
+ * test for `write` alone reports every file-backed include as an in-memory tree
+ * on the newer hosts (harness 0.2.2-alpha.2 and later). `filename` is the
+ * discriminator; any one of the three methods is accepted on top of it.
+ * @param tree - candidate tree, usually reached through `entry.parent.tree`.
+ * @returns true when this tree is a global composition file.
+ */
+function persistsToFile(tree: unknown): boolean {
+  if (tree === undefined || tree === null) return false
+  const candidate = tree as { readonly filename?: unknown; readonly write?: unknown; readonly commit?: unknown; readonly flush?: unknown }
+  if (typeof candidate.filename !== 'string') return false
+  return typeof candidate.write === 'function'
+    || typeof candidate.commit === 'function'
+    || typeof candidate.flush === 'function'
+}
+
+/**
+ * Whether a Loader tree is the file-backed include that owns the global plane.
  * @param tree - candidate tree, usually reached through `entry.parent.tree`.
  * @returns true when this tree is the global composition file.
  */
 export function isGlobalPlaneTree(tree: unknown): boolean {
-  if (tree === undefined || tree === null) return false
-  const candidate = tree as { readonly filename?: unknown; readonly write?: unknown }
-  return typeof candidate.filename === 'string' && typeof candidate.write === 'function'
+  return persistsToFile(tree)
 }
 
 /** The module names a file-backed include is mounted under. */
@@ -355,13 +373,13 @@ export function createMcpPreloadGate(
     // the published pair when the composition published one, the owning entry's
     // parent group otherwise.
     const tree = (published.tree ?? entry.parent?.tree ?? entry.parent) as
-      | { filename?: unknown; write?: unknown }
+      | { filename?: unknown; write?: unknown; commit?: unknown; flush?: unknown }
       | undefined
     if (mountReader.ownsTree?.(tree) !== true) return
     const entryId = presetLeafId(entry.options.id)
     held.add(entryId)
     heldRowIds.add(entryId)
-    if (typeof tree?.filename === 'string' && typeof tree.write === 'function') {
+    if (persistsToFile(tree)) {
       // The row's tree persists to a file — a nested Include under a preset is
       // still a preset tree to the ownership test — so the fiber must not
       // self-dispose first: the Loader's self-dispose branch writes `disabled`

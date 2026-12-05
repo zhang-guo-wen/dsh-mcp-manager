@@ -367,8 +367,15 @@ describe('pre-mount hold (rows built before the plugin applied)', () => {
  * A file-backed include as the Loader mounts it: the root entry carries the
  * subtree that owns the global composition file, and its rows are built the
  * same way a preset's are.
+ *
+ * `persistence` selects the Loader generation the fixture imitates: Include 1.2
+ * replaced `EntryTree.write()` with `commit()` + `flush()`, so the current
+ * shape has no `write` at all.
  */
-function includeFixture(rows: readonly { id: string; name: string; disabled?: boolean }[]) {
+function includeFixture(
+  rows: readonly { id: string; name: string; disabled?: boolean }[],
+  persistence: 'current' | 'legacy' = 'current',
+) {
   const entries = rows.map(row => {
     const options: { id: string; name: string; disabled?: boolean } = { id: row.id, name: row.name }
     if (row.disabled !== undefined) options.disabled = row.disabled
@@ -376,7 +383,9 @@ function includeFixture(rows: readonly { id: string; name: string; disabled?: bo
   })
   // A real `EntryTree` declares `ctx` on every tree, so `filename` is what marks
   // the file-backed include rather than an in-memory composed tree.
-  const tree = { entries: () => entries, filename: '/tmp/cordis.yml', write: () => {} }
+  const tree = persistence === 'legacy'
+    ? { entries: () => entries, filename: '/tmp/cordis.yml', write: () => {} }
+    : { entries: () => entries, filename: '/tmp/cordis.yml', commit: () => {}, flush: async () => {} }
   const include = { id: 'global-include', options: { name: 'cordis:include' }, disabled: false, subtree: tree }
   return { include, tree, entries }
 }
