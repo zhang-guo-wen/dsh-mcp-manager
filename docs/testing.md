@@ -1716,3 +1716,51 @@ JSON 旁边，鼠标失焦时才显示。取舍见 [design-decisions.md](design-
 - harness 车道的 7 个 spec 需按 0.2.3 的 agent-preset-registry / typert 契约重写后才可信。
 - 桌面实例的修复效果需要安装新产物并重启宿主后才能看到，本轮未改动用户实例。
 
+
+## 2026-12-05 隔离实例 A/B（源码宿主）
+
+> 用户口径：验证插件一律用源码仓 `C:\02-codespace\deepseek-harness` 启动 web 端。
+
+### 环境
+
+| 项 | 值 |
+|---|---|
+| 日期 | 2026-12-05T10:39:00+08:00 |
+| 宿主 | 源码 checkout `C:\02-codespace\deepseek-harness`，`pnpm run start:web`（apps/cli `web`，tsx 直跑） |
+| 插件 A（修复后） | `@guowenzhang/dsh-mcp-manager@1.7.4`，`link:` 到工作区仓（lib/index.mjs `0d7c084f…8116b`） |
+| 插件 B（对照） | 同仓 `HEAD~1` 的 1.7.3 产物（`lib/index.mjs` 233914 字节），独立目录 `.scratch/mcp-manager-173` |
+| 隔离方式 | `DSH_HOME` 分别为 `.scratch/harness-tests/mcp-fix-src-01`、`…/mcp-fix-src-173-01`；端口 28334 / 28335；轮次结束后两个进程都已停止 |
+| 模型 | 本地 stub（`127.0.0.1:28351` / `:28352`，OpenAI completions + SSE），抓请求体看系统提示；不用真模型与日常凭据 |
+| Node | v24.12.0（宿主声明 ^24.22.3，仅告警） |
+
+### 场景
+
+两个实例的 profile 相同：`mcp-manager-ui` 配 `loading: dynamic`，`mcp.cordis.yml` 声明一台 `@deepseek-ai/dsh-mcp-client` 行 `fixture-a`（fixture 启动时写标记文件），插件以 `link:` 装进 profile，然后在 web 界面发一条消息，读取 stub 收到的第一次请求。
+
+### 读数
+
+| 读数 | A：1.7.4（修复后） | B：1.7.3（对照） |
+|---|---|---|
+| 系统提示含 `MCP servers available on demand:` | **是** | **否** |
+| 系统提示含 `- fixture-a — 测试用的 MCP` | **是** | **否** |
+| 请求里存在 `mcp_load` 工具定义 | 是 | 是（说明插件本身加载了，只是清单空） |
+| fixture 启动标记文件 | 不存在（dynamic 按住，未起进程） | 不存在（同样按住，说明按住逻辑不依赖本次修复） |
+
+A 实例捕获到的原文片段：
+
+```
+MCP servers available on demand: Use `mcp_search` to find tools by what they do without loading a server, and
+call `mcp_load` with one of these names to add that server's tools to this session — pass `query` to add only
+what matches, or `tool` for one tool and its argument schema — and `mcp_unload` with the same name to release it again.
+- fixture-a — 测试用的 MCP
+```
+
+### 结论
+
+同一源码宿主、同一 profile、同一台 fixture 行，只换 `lib/`：旧产物清单为空，新产物清单有行。症状与用户报告一致，修复在同一环境下复现并消失。
+
+### 本节未覆盖
+
+- 未在 GUI 里让模型真的调用 `mcp_load`（stub 恒回 `OK`）；工具面只验证了定义存在。
+- 未验证 `mcp_search` 的实际检索结果与多行清单的截断预算。
+- 源码宿主与桌面发行版同为 0.2.3-alpha.3，但桌面里的 `@arcuchi/arcuchi-plugins` 组合未参与本轮。
