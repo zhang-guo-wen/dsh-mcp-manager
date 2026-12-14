@@ -76,7 +76,12 @@ function stateText(state: RowState, t: Translate): string {
 export function saveFailureMessage(cause: unknown, t: Translate): string {
   const code = (cause as { code?: unknown } | null)?.code
   const detail = cause instanceof Error ? cause.message : String(cause)
-  return code === 'not-writable' ? t('opt.save.notWritable') : `${t('opt.save.failed')} ${detail}`
+  if (code === 'not-writable') return t('opt.save.notWritable')
+  // A refusal the Host answered with "no": the document still holds the old
+  // value, so the reader is told the settings did not change rather than being
+  // handed the wire wording.
+  if (code === 'rejected') return t('opt.save.rejected')
+  return `${t('opt.save.failed')} ${detail}`
 }
 
 /** How long a row keeps its "saved" note before the slot goes quiet again. */
@@ -157,6 +162,10 @@ function NumberRow({ field, label, desc, value, min, max, disabled, state, onWri
 }): ReactNode {
   const [draft, setDraft] = useState(String(value))
   useEffect(() => { setDraft(String(value)) }, [value])
+  // A refused save leaves the committed value in place, so the field has to
+  // show that value again: the number the user typed was never stored, and
+  // keeping it would make the row claim an edit the document does not hold.
+  useEffect(() => { if (state === 'failed') setDraft(String(value)) }, [state, value])
   const commit = (): void => {
     const parsed = Number(draft)
     if (draft.trim() === '' || !Number.isFinite(parsed)) {

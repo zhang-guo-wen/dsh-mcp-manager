@@ -187,6 +187,7 @@ const zh = {
   'opt.state.saved': '已保存',
   'opt.state.failed': '保存失败',
   'opt.save.notWritable': 'MCP 设置文档当前不可写，未能保存。',
+  'opt.save.rejected': '宿主拒绝了这次保存，设置没有变化。请确认当前 profile 的 cordis.patch.yml 可以写入后重试。',
   'opt.save.failed': '保存失败：',
   'unavailable': '设置当前不可用',
 }
@@ -372,6 +373,7 @@ const en: Record<McpSectionKey, string> = {
   'opt.state.saved': 'Saved',
   'opt.state.failed': 'Save failed',
   'opt.save.notWritable': 'The MCP settings document is not writable; nothing was saved.',
+  'opt.save.rejected': 'The Host refused this save and nothing changed. Check that the active profile\'s cordis.patch.yml is writable, then retry.',
   'opt.save.failed': 'Save failed:',
   'unavailable': 'Setting currently unavailable',
 }

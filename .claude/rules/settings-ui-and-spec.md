@@ -144,6 +144,10 @@ paths:
    成功进共享 `notice`,失败显示 `mcp.mode.saveFailed` + 重试(用同一个 mode 再提交一次)。行开关:进行中显示
    「启动中/停止中」,成功进 notice,失败**留在该行内**显示原因 + 重试。失败后**保留名册**:`finally` 里只刷新,
    失败记录只在该行成功时删除,所以刷新不会抹掉提示;`disable` 永远允许(起不来的行必须能关掉)。
+   **设置写入的回执必须看 `ConfigForm.set()` 的布尔值**:宿主拒绝时它 resolve `false`(不 reject),丢掉它就会把拒绝
+   画成「已保存」(D36)。四个写入口(`loading` / `optimize` / `descriptions` / `tools`)一律走 `commit()`,拒绝时抛
+   `McpSaveError('rejected')`;优化行据此标记失败、回滚数字框并显示 `opt.save.rejected`,弹窗把插件自有字段的写入
+   放在 `onSubmit` 之前,拒绝时留在弹窗里。
 4. **首屏骨架、刷新不清空。** 首屏是三张卡片形状的骨架(`--dsw-alias-bg-skeleton`,脉冲在
    `prefers-reduced-motion` 下关闭),`role="status"` 的无障碍文本放在骨架容器之外。刷新沿用上一版名册,并把
    busy/失败/成功提示放在**列表下方**——插在列表上方会让正在读的行整体位移、滚动位置跟着跳(宿主 `.options`

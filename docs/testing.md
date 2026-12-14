@@ -1764,3 +1764,52 @@ what matches, or `tool` for one tool and its argument schema — and `mcp_unload
 - 未在 GUI 里让模型真的调用 `mcp_load`（stub 恒回 `OK`）；工具面只验证了定义存在。
 - 未验证 `mcp_search` 的实际检索结果与多行清单的截断预算。
 - 源码宿主与桌面发行版同为 0.2.3-alpha.3，但桌面里的 `@arcuchi/arcuchi-plugins` 组合未参与本轮。
+
+## 2026-12-14 隔离实例 A/B：设置写入被宿主拒绝（审计 A03）
+
+### 环境
+
+| 项 | 值 |
+|---|---|
+| 日期 | 2026-12-14T10:07–10:32+08:00 |
+| 宿主 | 公共 npm `@deepseek-ai/dsh@0.2.3-alpha.4`，解包目录 `dsh-workspace/.scratch/harness-tests/qa-latest-1210/cli`，入口 `node_modules/@deepseek-ai/dsh/lib/bin.js` |
+| 启动 | `web --host 127.0.0.1 --port 38131 --no-open`；`DSH_HOME` = `dsh-workspace/.scratch/harness-tests/a03-fix-cnmoja` |
+| 插件 | `@guowenzhang/dsh-mcp-manager@1.7.4`，`link:` 到本仓（A/B 两轮只换 `lib/client.js`，profile 不变） |
+| Node | v24.22.3（`dsh-workspace/.scratch/node24/node-v24.22.3-win-x64`） |
+| 浏览器 | `playwright-core` + `chromium.launch({ channel: 'chrome' })`，脚本 `dsh-workspace/.scratch/pw-core/a03-probe.mjs`、`a03-watch.mjs` |
+| 拒绝写入的制造方式 | `attrib +R profiles/web/cordis.patch.yml`，让宿主的原子替换在 `rename` 处 `EPERM`（不需要只读 profile 目录） |
+
+### 场景
+
+打开 设置 → MCP 管理 →「设置」页签，改「每次列出条数」= 10 → 2（先确认正常写入可用，patch 落到 `optimize.pageSize: 2`），再把 `cordis.patch.yml` 置为只读，把该字段改成 3 并提交；比较修复前后的界面读数与 patch 文件哈希。
+
+### 读数
+
+| 读数 | 修复前（HEAD 218015c 的 `lib/client.js`） | 修复后（本分支） |
+|---|---|---|
+| 行状态文案 | **已保存** | **保存失败** |
+| `role="alert"` 提示 | 无 | 「宿主拒绝了这次保存，设置没有变化。请确认当前 profile 的 cordis.patch.yml 可以写入后重试。」 |
+| 数字框显示值 | **3**（未落库的值） | **2**（已提交值，回滚） |
+| `cordis.patch.yml` SHA-256 | `74D54C7D…BF90E`（前后一致） | `74D54C7D…BF90E`（前后一致） |
+| 宿主 RPC 回执 | `{"ok":false,"error":{"code":"settings/rejected","message":"EPERM: operation not permitted, rename '…cordis.patch.yml.64e51e6f3a21.tmp' -> …"}}`（HTTP 200） | 同左（回执本来就到了客户端，只是旧代码丢掉布尔值） |
+| 下一次保存是否带上被拒绝的值 | 会（`optimizeWritten` 已写入 3） | 不会：只读解除后保存「隐藏声明为破坏性的工具」→ patch 变为 `optimize: {pageSize: 2, hideDestructive: true}`，**没有** 3 |
+
+修复后成功路径（`pageSize` 2 → 5）逐秒采样：1s/2s 为「保存中」，**3s/4s 为「已保存」**，5s 起回到空状态；全程无 `role="alert"`，patch 写入 `pageSize: 5`。保存成功标记约 2.5s 后自动收起（`SAVED_NOTE_MS`），属于既有行为。
+
+### 结论
+
+宿主拒绝在修复前被界面显示成成功（且被拒绝的值会污染下一次提交），修复后同一拒绝在实机上表现为「保存失败 + 可读原因 + 控件回滚 + 文件零改动」，成功路径仍然落盘并给出「已保存」。
+
+### 本节未覆盖
+
+- 行编辑弹窗（描述 / 工具规则被拒绝时弹窗保留）只在单测里验证；本轮 profile 没有 MCP 行，未在 GUI 里走弹窗。
+- 未在桌面发行版（`0.2.3-alpha.4` 内嵌 asar）复验；未覆盖更早宿主（0.1.x / 0.2.2）上的 `settings.mutate` 回执形状。
+- 冲突类拒绝（`settings/conflict`：另一个写者先落盘）未单独造场景，走的是同一条 `ok:false` 分支。
+
+## 2026-12-14 A03 修复的拉取与维护
+
+- 分支/提交：`fix/a03-save-feedback`，`e689053`（已合入 `master`）。
+- 上游 PR：zhang-guo-wen/dsh-mcp-manager#8（fork `xizais/dsh-mcp-manager:master` → 上游 `master`）。
+- 拉取：`git fetch https://github.com/xizais/dsh-mcp-manager.git master && git merge e689053`；或直接 `gh pr checkout 8`。
+- 验证：`pnpm test`（33 文件 / 344 用例）；设置页把 `cordis.patch.yml` 设为只读后保存，应出现「保存失败」+ 控件回滚，patch sha256 不变。
+- 维护提醒：拒绝回执是 `resolve(false)` 不是 reject；新增写入口必须走 `commit()`，否则又会静默成功。
