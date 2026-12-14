@@ -1805,3 +1805,11 @@ what matches, or `tool` for one tool and its argument schema — and `mcp_unload
 - 行编辑弹窗（描述 / 工具规则被拒绝时弹窗保留）只在单测里验证；本轮 profile 没有 MCP 行，未在 GUI 里走弹窗。
 - 未在桌面发行版（`0.2.3-alpha.4` 内嵌 asar）复验；未覆盖更早宿主（0.1.x / 0.2.2）上的 `settings.mutate` 回执形状。
 - 冲突类拒绝（`settings/conflict`：另一个写者先落盘）未单独造场景，走的是同一条 `ok:false` 分支。
+
+## 2026-12-14 A03 修复的拉取与维护
+
+- 分支/提交：`fix/a03-save-feedback`，`e689053`（已合入 `master`）。
+- 上游 PR：zhang-guo-wen/dsh-mcp-manager#8（fork `xizais/dsh-mcp-manager:master` → 上游 `master`）。
+- 拉取：`git fetch https://github.com/xizais/dsh-mcp-manager.git master && git merge e689053`；或直接 `gh pr checkout 8`。
+- 验证：`pnpm test`（33 文件 / 344 用例）；设置页把 `cordis.patch.yml` 设为只读后保存，应出现「保存失败」+ 控件回滚，patch sha256 不变。
+- 维护提醒：拒绝回执是 `resolve(false)` 不是 reject；新增写入口必须走 `commit()`，否则又会静默成功。
