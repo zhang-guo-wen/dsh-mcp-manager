@@ -569,6 +569,21 @@ kind: "package-reference"
 - **实现**：[`src/mcp-gate.ts`](../src/mcp-gate.ts)（`persistsToFile` / `isGlobalPlaneTree` / `holdAtPublication`）、[`src/lazy-mcp.ts`](../src/lazy-mcp.ts)（`listMcpRows` 的兜底分支）；回归用例 [`tests/mcp-rows.spec.ts`](../tests/mcp-rows.spec.ts)、[`tests/mcp-gate.spec.ts`](../tests/mcp-gate.spec.ts)（fixture 改为 Include 1.2 形状，保留 legacy `write` 形状）。
 - **测试**：`pnpm run typecheck` 通过；`pnpm test` **32 文件 / 337 项**全绿（新增 `mcp-rows.spec.ts` 4 项）。隔离实例复跑见 [testing.md](testing.md)。
 
+### D36 宿主拒绝写入时不再按成功处理（2026-12-14）
+
+- **背景**（审计 A03）：设置 → MCP 管理里改「每次列出条数」10→2、把「隐藏声明为破坏性的工具」打开并提交后，界面显示「已保存」，但重开设置、重启进程回读仍是旧值，`profiles/web/cordis.patch.yml` 也没有对应行。
+- **根因**：`@deepseek-ai/dsh-client-ui-settings` 的 `ConfigForm.set()` 在宿主**拒绝**写入时 **resolve `false`**（类型注释写的就是"false for refusal or skipped writes"），只有线路本身失败才 reject；而 `src/client/settings-controller.ts` 的四个写入口 `await this.scope.set(...)` 把布尔回执丢掉，于是宿主的一次 `settings/rejected`（实测：`cordis.patch.yml` 只读时 `EPERM: rename …`）在页面上变成一次成功保存。`setOptimize` 还会把被拒绝的值写进 `optimizeWritten`，使它在**下一次**保存别的字段时被一起提交。
+- **结论**：
+  1. 写入口统一走 `commit(field, value)`：`false` 转成 `McpSaveError('rejected')`，**只**在宿主接受后才推进 `optimizeWritten` 合并缓存。
+  2. 优化行失败时标记「保存失败」、显示本地化原因（`opt.save.rejected`），数字输入框回到已提交值——被拒绝的数字不是文档里的值。
+  3. 行编辑弹窗先写插件自有字段（描述、工具规则），再 `onSubmit` 交出整行：拒绝落在弹窗自己的错误行上，弹窗不关闭。
+- **被否决**：
+  1. **在 UI 层比较回读值判断成败**：设置提交会让本插件的 Loader 行使重启，回读有时间差，误判风险高于直接看回执。
+  2. **改 `ConfigForm` 让拒绝变成 reject**：那是宿主包的公开契约，其他功能包按 `false` 分支写。
+  3. **失败后清空 `optimizeWritten`**：之前**已被接受**的字段仍要参与 read-modify-write，否则会丢别人的值。
+- **实现**：[`src/client/settings-controller.ts`](../src/client/settings-controller.ts)（`commit` / `McpSaveError('rejected')`）、[`src/client/McpOptimizeSection.tsx`](../src/client/McpOptimizeSection.tsx)（`saveFailureMessage` + 数字框回滚）、[`src/client/McpEditor.tsx`](../src/client/McpEditor.tsx)（保存顺序）、[`src/client/locales.ts`](../src/client/locales.ts)（`opt.save.rejected`）。
+- **测试**：`tests/settings-save-feedback.spec.tsx`（7 项：拒绝→标记失败/回滚/不写缓存、接受→已保存、弹窗保留与顺序）；`pnpm test` 33 文件 / 344 项全绿。隔离实例 A/B（只读 `cordis.patch.yml` 制造拒绝）见 [testing.md](testing.md)。
+
 ## 先例：Claude 的 MCP 延迟加载
 
 ### 现状（Claude Code，2026-09-20 的文档口径）

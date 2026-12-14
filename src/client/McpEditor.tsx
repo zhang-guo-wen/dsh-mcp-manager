@@ -593,12 +593,16 @@ export function McpEditor({ open, mode, server, disabled, busy, error, describeM
         spec,
         ...(entryId === undefined ? {} : { entryId }),
       } as McpEditorRequest
-      onSubmit(request)
       const key = rowKey(
         target.scope === 'global' ? 'global' : 'preset',
         target.scope === 'global' ? '' : target.agentPreset,
         serverName,
       )
+      // The plugin's own fields are written first, because each of them is a
+      // settings write the Host can refuse. Handing the row write over first
+      // would let the section close this dialog on success and then lose that
+      // refusal behind it — the reader would see a closed dialog and a row whose
+      // description or tool rules were never stored.
       if (description.trim() !== '') await onUpdateDescription(key, description.trim())
       // Only a listing the user actually saw may rewrite the rules; a server
       // that never answered leaves the stored rules exactly as they were. A
@@ -606,6 +610,7 @@ export function McpEditor({ open, mode, server, disabled, busy, error, describeM
       if (tools !== null && !toolsReadOnly) {
         await onUpdateTools(key, tools.filter(tool => hiddenTools.has(tool.name)).map(tool => `!${tool.name}`))
       }
+      onSubmit(request)
     } catch (cause) {
       // Everything this catch reports is about the connection spec, so the pane
       // that holds the JSON box comes back into view: the message sits next to

@@ -325,7 +325,13 @@ export function mapMcpServers(roster: ListMcpsResult): readonly McpServer[] {
  * headline instead of raw Host text.
  */
 export class McpSaveError extends Error {
-  constructor(readonly code: 'not-writable', message: string) {
+  /**
+   * @param code - `not-writable` when this client already knows the document
+   *   refuses edits, `rejected` when the Host answered a write with a refusal
+   *   (a conflict, a vanished entry, a patch file it could not replace).
+   * @param message - technical detail, kept for logs and the fallback line.
+   */
+  constructor(readonly code: 'not-writable' | 'rejected', message: string) {
     super(message)
     this.name = 'McpSaveError'
   }
@@ -411,6 +417,23 @@ export class McpSettingsController {
   }
 
   /**
+   * Write one namespace field and turn a Host refusal into a rejection.
+   *
+   * The configuration form answers `false` — it does not reject — when the Host
+   * refused the write and it has re-read the stored document, and it rejects
+   * only when the call itself failed. Every writer here has to look at that
+   * answer: the page reports a save from a resolved promise, so a discarded
+   * `false` paints "saved" over a document that never changed.
+   * @param field - the namespace field to write.
+   * @param value - the value to store.
+   * @throws {@link McpSaveError} with code `rejected` when the Host refused.
+   */
+  private async commit(field: string, value: unknown): Promise<void> {
+    if (await this.scope.set(field, value)) return
+    throw new McpSaveError('rejected', `the Host refused the "${field}" write`)
+  }
+
+  /**
    * Write one optimization field.
    *
    * The stored policy is one open map, so a field write is a read-modify-write
@@ -420,6 +443,10 @@ export class McpSettingsController {
    * are serialized and fold in every field this controller already wrote, so
    * two rows saving at once cannot drop each other's value through a stale
    * snapshot.
+   *
+   * The merge cache only advances on an accepted write: a refused value must not
+   * be folded into the next attempt, or one failed save would ride along with
+   * every later save of a different field.
    * @param field - the policy field name.
    * @param value - the value to store.
    * @throws {@link McpSaveError} when the document is not writable, or when the
@@ -428,7 +455,7 @@ export class McpSettingsController {
   private setOptimize(field: string, value: unknown): Promise<void> {
     return this.enqueueWrite(async () => {
       const next = { ...await this.readWritable('optimize'), ...this.optimizeWritten, [field]: value }
-      await this.scope.set('optimize', next)
+      await this.commit('optimize', next)
       this.optimizeWritten = { ...this.optimizeWritten, [field]: value }
     })
   }
@@ -439,7 +466,7 @@ export class McpSettingsController {
       const next = { ...map }
       if (description === '') Reflect.deleteProperty(next, key)
       else next[key] = description
-      await this.scope.set('descriptions', next)
+      await this.commit('descriptions', next)
     })
   }
 
@@ -449,17 +476,19 @@ export class McpSettingsController {
       const next = { ...map }
       if (patterns.length === 0) Reflect.deleteProperty(next, key)
       else next[key] = [...patterns]
-      await this.scope.set('tools', next)
+      await this.commit('tools', next)
     })
   }
 
   private async setMcpLoading(mode: McpLoadingOption): Promise<void> {
     const snapshot = this.scope.getSnapshot()
-    if (snapshot.status !== 'ready' || !snapshot.writable) return
+    if (snapshot.status !== 'ready' || !snapshot.writable) {
+      throw new McpSaveError('not-writable', 'the MCP settings document is not writable')
+    }
     if (snapshot.value?.loading === mode) return
     // The form answers whether the Host accepted the write; the section shows
     // the committed value through the mirror either way.
-    await this.scope.set('loading', mode)
+    await this.commit('loading', mode)
   }
 
   private projection(): McpSectionState {
